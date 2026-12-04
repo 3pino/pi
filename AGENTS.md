@@ -15,7 +15,7 @@ upstream と merge しながら開発を進めていきます。個人的なプ�
 
 本家の追従は GitHub Actions で自動化している。
 
-- `.github/workflows/upstream-sync.yml`（毎日 06:00 JST + 手動 dispatch）: `upstream/main` を `upstream-sync` ブランチに merge して PR を作る。コンフリクトしたファイルが `FORK_OURS_FILES`（`ci.yml`, `nix/model-catalog.json`）だけなら fork 側を採用して続行し、それ以外がコンフリクトしたら merge を中止して報告する。
+- `.github/workflows/upstream-sync.yml`（毎日 06:00 JST + 手動 dispatch）: upstream の最新リリースタグ（`v1.2.3` 形式）がまだ merge されていなければ、そのタグを `upstream-sync` ブランチに merge して PR を作る。未 merge のリリースが無ければ何もせず成功で終わる（upstream main の途中のコミットは取り込まない）。コンフリクトしたファイルが `FORK_OURS_FILES`（`ci.yml`, `nix/model-catalog.json`）だけなら fork 側を採用して続行し、それ以外がコンフリクトしたら merge を中止して報告する。
 - `.github/workflows/upstream-auto-merge.yml`: `upstream-sync` ブランチの CI が成功したら PR を merge し、リリースを dispatch する。
 - `.github/workflows/fork-release.yml`: `scripts/fork-release.mjs` を実行して `fork-v<version>` を公開する。現在の upstream バージョンに fork リリースが既にあればスキップする（`force` で強制、`dry_run` で build・pack・smoke test のみ）。main の `packages/coding-agent/package.json` の push でも起動する。
 

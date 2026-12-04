@@ -1,6 +1,8 @@
 name: Upstream sync
 
-# 3pino fork: merge earendil-works/pi into this fork once a day and open a PR.
+# 3pino fork: merge the latest earendil-works/pi release tag into this fork and open a PR.
+# The daily run only checks for a release tag that is not merged yet; without one it ends
+# right away, so the fork follows upstream releases, not upstream main.
 # The PR is merged and released by upstream-auto-merge.yml / fork-release.yml
 # when CI passes. Files in FORK_OURS_FILES keep the fork version on conflict;
 # any other conflict aborts the merge and reports it on the run.
@@ -22,7 +24,6 @@ concurrency:
 
 env:
   UPSTREAM_REPO: earendil-works/pi
-  UPSTREAM_BRANCH: main
   SYNC_BRANCH: upstream-sync
   # Resolve conflicts in these paths with the fork version. Everything else must
   # be merged by hand.
@@ -53,26 +54,38 @@ jobs:
         run: |
           git remote add upstream "https://github.com/${UPSTREAM_REPO}.git" \
             || git remote set-url upstream "https://github.com/${UPSTREAM_REPO}.git"
-          git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+          # Under a separate namespace so upstream tags never clash with the fork's own.
+          git fetch --no-tags upstream "+refs/tags/v*:refs/tags/upstream/v*"
 
-      - name: Check for upstream changes
+      - name: Check for an unmerged upstream release
         id: upstream
         run: |
-          if git merge-base --is-ancestor "upstream/${UPSTREAM_BRANCH}" HEAD; then
+          # Release tags only (v1.2.3); prereleases and other tags are ignored.
+          ref=$(git tag --list 'upstream/v*' | grep -E '^upstream/v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [ -z "$ref" ]; then
+            echo "No upstream release tag found"
+            exit 1
+          fi
+          if git merge-base --is-ancestor "$ref" HEAD; then
             echo "changes=false" >> "$GITHUB_OUTPUT"
-            echo "upstream/${UPSTREAM_BRANCH} is already merged"
+            echo "$ref is already merged"
             exit 0
           fi
           echo "changes=true" >> "$GITHUB_OUTPUT"
-          git log --oneline "HEAD..upstream/${UPSTREAM_BRANCH}" | tee "$RUNNER_TEMP/commits.txt"
-          echo "count=$(git rev-list --count "HEAD..upstream/${UPSTREAM_BRANCH}")" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "version=${ref#upstream/v}" >> "$GITHUB_OUTPUT"
+          git log --oneline "HEAD..$ref" | tee "$RUNNER_TEMP/commits.txt"
+          echo "count=$(git rev-list --count "HEAD..$ref")" >> "$GITHUB_OUTPUT"
 
       - name: Merge upstream
         id: merge
         if: steps.upstream.outputs.changes == 'true'
+        env:
+          UPSTREAM_REF: ${{ steps.upstream.outputs.ref }}
+          UPSTREAM_VERSION: ${{ steps.upstream.outputs.version }}
         run: |
           git switch -c "$SYNC_BRANCH"
-          if git merge --no-ff --no-edit -m "Merge upstream/${UPSTREAM_BRANCH}" "upstream/${UPSTREAM_BRANCH}"; then
+          if git merge --no-ff --no-edit -m "Merge upstream v${UPSTREAM_VERSION}" "$UPSTREAM_REF"; then
             echo "clean=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -108,11 +121,12 @@ jobs:
         if: steps.upstream.outputs.changes == 'true' && steps.merge.outputs.clean == 'true'
         env:
           UPSTREAM_COUNT: ${{ steps.upstream.outputs.count }}
+          UPSTREAM_VERSION: ${{ steps.upstream.outputs.version }}
         run: |
           git push --force origin "$SYNC_BRANCH"
 
           {
-            echo "Automated merge of \`upstream/${UPSTREAM_BRANCH}\` into \`main\` (${UPSTREAM_COUNT} commits)."
+            echo "Automated merge of upstream release \`v${UPSTREAM_VERSION}\` into \`main\` (${UPSTREAM_COUNT} commits)."
             echo
             echo "### Upstream commits"
             echo
@@ -129,7 +143,7 @@ jobs:
             echo "CI is required before this PR is merged and released automatically."
           } > "$RUNNER_TEMP/pr-body.md"
 
-          title="Merge upstream/${UPSTREAM_BRANCH} (${UPSTREAM_COUNT} commits, $(date -u +%Y-%m-%d))"
+          title="Merge upstream v${UPSTREAM_VERSION} (${UPSTREAM_COUNT} commits)"
           existing=$(gh pr list --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             gh pr edit "$existing" --title "$title" --body-file "$RUNNER_TEMP/pr-body.md"
@@ -143,15 +157,17 @@ jobs:
 
       - name: Report merge conflicts
         if: steps.upstream.outputs.changes == 'true' && steps.merge.outputs.clean == 'false'
+        env:
+          UPSTREAM_VERSION: ${{ steps.upstream.outputs.version }}
         run: |
           {
-            echo "Merging \`upstream/${UPSTREAM_BRANCH}\` into \`main\` conflicts in files that the fork changes."
+            echo "Merging upstream release \`v${UPSTREAM_VERSION}\` into \`main\` conflicts in files that the fork changes."
             echo "Resolve them locally:"
             echo
             echo '```sh'
-            echo "git fetch https://github.com/${UPSTREAM_REPO}.git ${UPSTREAM_BRANCH}"
+            echo "git fetch https://github.com/${UPSTREAM_REPO}.git tag v${UPSTREAM_VERSION}"
             echo "git switch -c ${SYNC_BRANCH} main"
-            echo "git merge --no-ff FETCH_HEAD"
+            echo "git merge --no-ff v${UPSTREAM_VERSION}"
             echo '```'
             echo
             echo "### Conflicting files"
@@ -174,7 +190,7 @@ jobs:
 
           # Issues are disabled on the fork, so surface the conflict on the run itself.
           cat "$RUNNER_TEMP/conflict-body.md" >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::Merging upstream/${UPSTREAM_BRANCH} conflicts in fork-modified files; resolve them by hand"
+          echo "::error::Merging upstream v${UPSTREAM_VERSION} conflicts in fork-modified files; resolve them by hand"
           exit 1
 
       - name: Summary
