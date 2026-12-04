@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The `/tree` user-only filter now also shows compaction entries
+
 ## [1.8.0] - 2026-12-03
 
 ### New Features

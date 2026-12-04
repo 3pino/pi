@@ -370,8 +370,9 @@ class TreeList implements Component {
 
 			switch (this.filterMode) {
 				case "user-only":
-					// Just user messages
-					passesFilter = entry.type === "message" && entry.message.role === "user";
+					// User messages and compaction summaries
+					passesFilter =
+						(entry.type === "message" && entry.message.role === "user") || entry.type === "compaction";
 					break;
 				case "no-tools":
 					// Default minus tool results

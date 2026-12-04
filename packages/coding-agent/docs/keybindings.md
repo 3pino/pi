@@ -176,7 +176,7 @@ On native Windows, `app.suspend` has no default because Windows terminals do not
 | `app.tree.toggleLabelTimestamp` | `shift+t` | Toggle label timestamps in the tree |
 | `app.tree.filter.default` | `ctrl+d` | Set tree filter to default view |
 | `app.tree.filter.noTools` | `ctrl+t` | Toggle tree filter that hides tool results |
-| `app.tree.filter.userOnly` | `ctrl+u` | Toggle tree filter that shows only user messages |
+| `app.tree.filter.userOnly` | `ctrl+u` | Toggle tree filter that shows only user messages and compactions |
 | `app.tree.filter.labeledOnly` | `ctrl+l` | Toggle tree filter that shows only labeled entries |
 | `app.tree.filter.all` | `ctrl+a` | Toggle tree filter that shows all entries |
 | `app.tree.filter.cycleForward` | `ctrl+o` | Cycle tree filter forward |
