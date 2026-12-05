@@ -3,6 +3,7 @@ import { CURSOR_MARKER, setKeybindings, visibleWidth } from "@earendil-works/pi-
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
 import type {
+	CompactionEntry,
 	ModelChangeEntry,
 	SessionEntry,
 	SessionMessageEntry,
@@ -251,6 +252,40 @@ describe("TreeSelectorComponent", () => {
 
 			// Should now be on user-2 (the parent user message), not user-3
 			expect(list.getSelectedNode()?.entry.id).toBe("user-2");
+		});
+
+		test("user-only filter keeps compaction entries and hides assistant messages", () => {
+			const compaction: CompactionEntry = {
+				type: "compaction",
+				id: "compact-1",
+				parentId: "asst-1",
+				timestamp: new Date().toISOString(),
+				summary: "summary",
+				firstKeptEntryId: "user-2",
+				tokensBefore: 12000,
+			};
+			const entries = [
+				userMessage("user-1", null, "hello"),
+				assistantMessage("asst-1", "user-1", "hi"),
+				compaction,
+				userMessage("user-2", "compact-1", "after compaction"),
+				assistantMessage("asst-2", "user-2", "response"),
+			];
+			const selector = new TreeSelectorComponent(
+				buildTree(entries),
+				"asst-2",
+				24,
+				() => {},
+				() => {},
+				undefined,
+				undefined,
+				"user-only",
+			);
+			const plain = stripVTControlCharacters(selector.render(100).join("\n"));
+			expect(plain).toContain("hello");
+			expect(plain).toContain("[compaction: 12k tokens]");
+			expect(plain).toContain("after compaction");
+			expect(plain).not.toContain("response");
 		});
 
 		test("returns to nearest visible ancestor when switching back to default filter", () => {
